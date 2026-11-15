@@ -120,6 +120,9 @@ const dur = (m) => { const h = Math.floor(m / 60), x = m % 60; return (h ? h + "
 const sum = (a) => a.reduce((s, [x, y]) => s + (y - x), 0);
 const overlap = (a, x, y) => a.some(([s, e]) => Math.max(s, x) < Math.min(e, y));
 const dm = (iso) => iso.slice(8, 10) + "." + iso.slice(5, 7);
+const durD = (m) => m < 1 ? "менше хвилини" : m < 1440 ? dur(m) : Math.floor(m / 1440) + " д " + Math.floor(m % 1440 / 60) + " год" + (m % 60 ? " " + (m % 60) + " хв" : "");
+const addDays = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const kyivDate = (t) => { const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(t)); const g = (k) => p.find(x => x.type === k).value; return g("year") + "-" + g("month") + "-" + g("day"); };
 const kyivMinutes = (t) => {
   const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Kyiv", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date(t || Date.now()));
   return parseInt(p.find(x => x.type === "hour").value, 10) % 24 * 60 + parseInt(p.find(x => x.type === "minute").value, 10);
@@ -200,9 +203,15 @@ else if (!planOff && sbOff) sub2 = "Svitlobot (Ввід 1): вимкнено · 
 else if (planOff && sbOff) sub2 = "за графіком і за Svitlobot (Ввід 1)";
 else sub2 = "Svitlobot (Ввід 1): є · за графіком мало б не бути";
 const hm2 = (m) => pad(Math.floor(m / 60) % 24) + ":" + pad(m % 60);
+const atp = (m) => hm2(m) + (m >= 1440 ? " (" + dm(addDays(DATA.today, Math.floor(m / 1440))) + ")" : "");
+const tail = (t, x) => t + (t.includes("(") ? ", " : " (") + x + (t.includes("(") ? "" : ")");
+const when = (m) => m < 1440 ? "о " + hm2(m) : m === 1440 ? "о 00:00 (" + dm(addDays(DATA.today, 1)) + ")" : "завтра о " + hm2(m);
 let since = "";
 const sl = DATA.sb_last;
-if (sl && sl.at && (sl.kind === "off") === sbOff && DATA.now - sl.at < 20 * 3600000) since = " з " + hm2(kyivMinutes(sl.at));
+if (sl && sl.at && (sl.kind === "off") === sbOff) {
+  const evd = kyivDate(sl.at);
+  since = " вже " + durD(Math.max(0, Math.floor((DATA.now - sl.at) / 60000))) + " (з " + hm2(kyivMinutes(sl.at)) + (evd === DATA.today ? "" : ", " + dm(evd)) + ")";
+}
 const b = document.createElement("b"); b.textContent = (on ? "💡 Світло є" : "🌑 Світла немає") + since;
 const d2 = document.createElement("div"); d2.textContent = sub2;
 nb.append(b, d2);
@@ -215,9 +224,9 @@ if (planKnown) {
   day.plan.concat(tk ? tmr.plan.map(([x, y]) => [x + 1440, y + 1440]) : []).slice().sort((x, y) => x[0] - y[0])
     .forEach(([x, y]) => { const l = mg[mg.length - 1]; if (l && x <= l[1]) l[1] = Math.max(l[1], y); else mg.push([x, y]); });
   const cur = mg.find(([x, y]) => x <= fm && y > fm);
-  if (cur && on) nxt = "За графіком відключення мало тривати до " + hm2(cur[1]) + " (ще " + dur(cur[1] - fm) + "), але світло є";
-  else if (cur) nxt = cur[1] >= 1440 && !tk ? "За графіком без світла до кінця доби" : "За графіком світло з'явиться о " + hm2(cur[1]) + " (через " + dur(cur[1] - fm) + ")";
-  else if (!sbOff) { const n = mg.find(([x]) => x > fm); if (n) nxt = "Наступне відключення за графіком о " + hm2(n[0]) + (n[0] >= 1440 ? " завтра" : "") + " (через " + dur(n[0] - fm) + ")"; else if (!tk) nxt = "Сьогодні відключень за графіком більше немає"; }
+  if (cur && on) nxt = tail("За графіком відключення мало тривати до " + atp(cur[1]), "ще " + durD(cur[1] - fm)) + ", але світло є";
+  else if (cur) nxt = cur[1] >= 1440 && !tk ? "За графіком без світла до кінця доби" : tail("За графіком світло з'явиться " + when(cur[1]), "через " + durD(cur[1] - fm));
+  else if (!sbOff) { const n = mg.find(([x]) => x > fm); if (n) nxt = tail("Наступне відключення за графіком " + when(n[0]), "через " + durD(n[0] - fm)); else if (!tk) nxt = "Сьогодні відключень за графіком більше немає"; }
 }
 if (nxt) { const d3 = document.createElement("div"); d3.className = "nowx"; d3.textContent = "⏭ " + nxt; nb.append(d3); }
 if (DATA.sb_ok && DATA.now - DATA.sb_ok > 15 * 60000) { const d4 = document.createElement("div"); d4.className = "nowx"; d4.textContent = "⚠️ Svitlobot не перевірявся " + dur(Math.round((DATA.now - DATA.sb_ok) / 60000)) + ", стан може бути неточним"; nb.append(d4); }
@@ -395,7 +404,7 @@ $("wprev").onclick = () => { if (!busy) load(WEEK - 1); };
 $("wnext").onclick = () => { if (!busy) load(WEEK + 1); };
 // автооновлення: раз на 2 хв, поки сторінка на екрані, і одразу при поверненні (якщо минуло понад 30 с)
 // нова версія сторінки: перевірка не частіше раз на 10 хв, при зміні VER сторінка перезавантажується сама
-const VER = "2026-11-09.5";
+const VER = "2026-11-15.1";
 let verAt = Date.now();
 async function checkVer() {
   if (Date.now() - verAt < 600000) return;
