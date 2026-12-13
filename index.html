@@ -217,10 +217,10 @@ if (sl && sl.at && (sl.kind === "off") === sbOff) {
 const b = document.createElement("b"); b.textContent = (on ? "💡 Світло є" : "🌑 Світла немає") + since;
 const d2 = document.createElement("div"); d2.textContent = sub2;
 nb.append(b, d2);
-// наступна зміна за графіком (з урахуванням завтра, якщо він у цьому тижні)
+// наступна зміна за графіком (з урахуванням завтра: з цього тижня або DATA.tmr від сервера)
 let nxt = "";
 if (planKnown) {
-  const tmr = sub.days[dayIdx + 1];
+  const tmr = sub.days[dayIdx + 1] || (DATA.tmr && DATA.tmr.date === addDays(day.date, 1) ? DATA.tmr : null);
   const tk = !!(tmr && tmr.known && !tmr.emergency);
   const mg = [];
   day.plan.concat(tk ? tmr.plan.map(([x, y]) => [x + 1440, y + 1440]) : []).slice().sort((x, y) => x[0] - y[0])
@@ -406,7 +406,7 @@ $("wprev").onclick = () => { if (!busy) load(WEEK - 1); };
 $("wnext").onclick = () => { if (!busy) load(WEEK + 1); };
 // автооновлення: раз на 2 хв, поки сторінка на екрані, і одразу при поверненні (якщо минуло понад 30 с)
 // нова версія сторінки: перевірка не частіше раз на 10 хв, при зміні VER сторінка перезавантажується сама
-const VER = "2026-12-13.2";
+const VER = "2026-12-13.3";
 let verAt = Date.now();
 async function checkVer() {
   if (Date.now() - verAt < 600000) return;
