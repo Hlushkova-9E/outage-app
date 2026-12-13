@@ -97,6 +97,7 @@ html.sa body{padding-bottom:env(safe-area-inset-bottom,0px);padding-top:max(30px
     <div id="banner" class="banner"><span style="font-size:20px">🚨</span><div id="banner-text"></div></div>
     <div id="nowb" class="nowb"></div>
     <div id="remind" class="remind"></div>
+    <div id="a2hs" class="remind"></div>
     <div id="blb" class="blb"></div>
 <div id="grid" class="grid"></div>
     <div id="fact" class="fact" style="display:none"></div>
@@ -406,7 +407,7 @@ $("wprev").onclick = () => { if (!busy) load(WEEK - 1); };
 $("wnext").onclick = () => { if (!busy) load(WEEK + 1); };
 // автооновлення: раз на 2 хв, поки сторінка на екрані, і одразу при поверненні (якщо минуло понад 30 с)
 // нова версія сторінки: перевірка не частіше раз на 10 хв, при зміні VER сторінка перезавантажується сама
-const VER = "2026-12-13.3";
+const VER = "2026-12-14.1";
 let verAt = Date.now();
 async function checkVer() {
   if (Date.now() - verAt < 600000) return;
@@ -585,6 +586,26 @@ function renderHist() {
   c.append(t,go,x); box.appendChild(c);
  }
  var r0=render; render=function(){r0();renderRemind();};
+})();
+(function(){
+ var KEYH="a2hs_hide";
+ function hidden(){try{return !!localStorage.getItem(KEYH);}catch(e){return false;}}
+ function standalone(){try{return !!(window.navigator.standalone||(window.matchMedia&&matchMedia("(display-mode: standalone)").matches));}catch(e){return false;}}
+ function renderA2hs(){
+  var box=$("a2hs"); if(!box) return;
+  box.replaceChildren();
+  if(!DATA||!DATA.house||(tg&&tg.initData)||standalone()||hidden()) return;
+  var ua=navigator.userAgent||"", ios=/iPhone|iPad|iPod/.test(ua), andr=/Android/.test(ua);
+  if(!ios&&!andr) return;
+  var c=document.createElement("div"); c.className="remindbox";
+  var t=document.createElement("div"); t.className="rt";
+  t.textContent=ios?"📲 Додайте графік на початковий екран: «Поділитися» ⬆️ → «На початковий екран»"
+                   :"📲 Додайте графік на головний екран: меню ⋮ → «Додати на головний екран»";
+  var x=document.createElement("button"); x.type="button"; x.className="fx"; x.textContent="✕"; x.setAttribute("aria-label","Сховати");
+  x.onclick=function(){try{localStorage.setItem(KEYH,"1");}catch(e){} renderA2hs();};
+  c.append(t,x); box.appendChild(c);
+ }
+ var r0=render; render=function(){r0();renderA2hs();};
 })();
 load(0);
 </script>

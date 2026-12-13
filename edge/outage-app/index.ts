@@ -1,4 +1,4 @@
-// Supabase Edge Function «outage-app» (v9): віддає сторінці Mini App «📅 Графік» дані з бази.
+// Supabase Edge Function «outage-app» (v10): віддає сторінці Mini App «📅 Графік» дані з бази.
 // Перевірка підпису Telegram (initData) робиться в SQL-функціях outage_app_data (бот FamilyBot) і outage_house_data (будинковий бот), тут лише передача запиту.
 // v6: для будинкової версії додає блок збору (налаштування fundraise), якщо він увімкнений.
 // v7: анонімна статистика візитів (SQL 41): хеш (HMAC) Telegram user.id або IP+браузера, без імен; запис не ламає відповідь.
@@ -11,8 +11,8 @@ const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
-// дозволені адреси сторінки: нова (hlushkova-9e) і стара (abohdanovskyi), поки старі посилання ще живі
-const ORIGINS = ["https://hlushkova-9e.github.io", "https://abohdanovskyi.github.io"];
+// дозволена адреса сторінки (v10, 14.12.2026: стару abohdanovskyi.github.io прибрано, вона 404 з 06.11.2026)
+const ORIGINS = ["https://hlushkova-9e.github.io"];
 
 // блок збору для будинкової версії: JSON у налаштуванні fundraise, лише якщо on=true
 async function withFund(data: any) {
