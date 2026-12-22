@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+  <title>Графік світла</title>
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="Графік 9Є">
+  <script>if (/[?&]house\b/.test(location.search)) document.title = "Графік відключень. Глушкова, 9Є";
+  else if (/[?&]k=/.test(location.search)) { document.title = "Світло вдома"; document.querySelector('meta[name="apple-mobile-web-app-title"]').content = "Світло вдома"; }</script>
+  <script>if (window.navigator.standalone) document.documentElement.classList.add("sa");</script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f5f7; --card: #ffffff; --line: #e4e6eb; --text: #1f2937; --muted: #6b7280;
+      --seg: #ecedf1; --off: #182538; --offtext: #ffffff; --possible: #f6e7c3;
+      --emerg: rgba(220, 38, 38, 0.32); --emergbg: #fef2f2; --emergline: #fecaca; --emergtext: #991b1b;
+      --cur: #0085ff; --sock: #e8a317; --sb: #2f80ed; --bolt: #f2b93b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #11151c; --card: #1a2029; --line: #2a323f; --text: #e5e7eb; --muted: #9aa3b2;
+        --seg: #262d38; --off: #3a4a66; --offtext: #ffffff; --possible: #4a4126;
+        --emerg: rgba(248, 113, 113, 0.38); --emergbg: #3a1d1d; --emergline: #7f1d1d; --emergtext: #fecaca;
+        --cur: #4da3ff; --sock: #f0b83a; --sb: #6aa6f5; --bolt: #f2b93b;
+      }
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; padding: 12px; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      user-select: none;
+    }
+    .card { max-width: 460px; margin: 0 auto; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 14px; }
+    .subs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 10px; padding-bottom: 2px; }
+    .sub { flex: none; border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 999px; padding: 6px 12px; font-size: 13.5px; }
+    .sub.active { background: var(--seg); font-weight: 600; }
+    .weeks { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .wbtn { flex: none; width: 40px; height: 34px; border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 999px; font-size: 14px; }
+    .wbtn:disabled { opacity: .35; }
+    .wlabel { font-size: 14.5px; font-weight: 600; text-align: center; }
+    .days { display: grid; grid-template-columns: repeat(7, 1fr); background: var(--seg); border-radius: 999px; padding: 4px; margin-bottom: 12px; }
+    .day { border: 0; background: transparent; color: var(--text); padding: 7px 0; border-radius: 999px; font-size: 14.5px; }
+    .day.active { background: var(--card); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
+    .day.empty { color: var(--muted); }
+    .banner { display: none; gap: 10px; align-items: center; background: var(--emergbg); border: 1px solid var(--emergline); color: var(--emergtext); border-radius: 14px; padding: 10px 12px; margin-bottom: 12px; font-size: 13.5px; line-height: 1.35; }
+    .banner.show { display: flex; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+    .cell { position: relative; height: 46px; border-radius: 12px; border: 1.5px solid var(--line); overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 14.5px; }
+    .half { position: absolute; top: 0; bottom: 0; width: 50%; }
+    .half.l { left: 0; } .half.r { right: 0; }
+    .half.off { background: var(--off); } .half.pos { background: var(--possible); }
+    .cell .t { position: relative; z-index: 1; display: inline-flex; gap: 5px; align-items: center; }
+    .cell.alloff .t { color: var(--offtext); }
+    .split { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; }
+    .split.l { clip-path: inset(0 50% 0 0); } .split.r { clip-path: inset(0 0 0 50%); }
+    .split.w { color: var(--offtext); }
+    .cell.current { box-shadow: 0 0 0 2px var(--card), 0 0 0 4.5px var(--cur); z-index: 2; }
+    .em { position: absolute; top: 0; bottom: 0; background: var(--emerg); z-index: 0; }
+    .empty-box { grid-column: 1 / -1; height: 280px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; color: var(--muted); font-size: 15px; padding: 0 16px; }
+    .fact { border-top: 1px solid var(--line); padding-top: 12px; margin-bottom: 10px; }
+    .fact h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+    .bar { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: 8px; margin-bottom: 7px; font-size: 12.5px; color: var(--muted); }
+    .track { position: relative; height: 14px; border-radius: 7px; background: var(--seg); overflow: hidden; }
+    .seg { position: absolute; top: 0; bottom: 0; }
+    .nowline { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--cur); z-index: 3; }
+    .ticks { display: grid; grid-template-columns: 78px 1fr; gap: 8px; font-size: 11px; color: var(--muted); }
+    .ticks div { display: flex; justify-content: space-between; }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+    .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+    .meta { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
+  .nowb{display:none;border-radius:14px;padding:10px 12px;margin-bottom:12px;font-size:13px;line-height:1.35;border:1px solid var(--line);background:var(--card)}.nowb.show{display:block}.nowb b{display:block;font-size:17px;margin-bottom:2px}.nowb.on{border-color:var(--bolt)}.nowb.offc{background:var(--off);border-color:var(--off);color:var(--offtext)}.nowx{margin-top:4px;font-size:12.5px;opacity:.9}
+.remind{margin:-4px 0 12px}.remindbox{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:14px;padding:6px 6px 6px 12px;font-size:13px;line-height:1.3}.remindbox .rt{flex:1}.remindbox a.fbtn{flex:none;text-decoration:none;white-space:nowrap;padding:8px 12px;font-size:13px;border-radius:10px}.remindbox .fx{flex:none;padding:4px 6px}
+.fund{max-width:460px;margin:12px auto 0}.fundbox{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:14px}.fundh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:16px;font-weight:700}.fx{border:0;background:transparent;color:var(--muted);font-size:20px;padding:4px 8px}.fundp{font-size:14px;line-height:1.45;margin:10px 0 8px}.funds{font-size:13.5px;line-height:1.55}.fundt{display:flex;gap:8px;margin:12px 0}.fundt div{flex:1;background:var(--seg);border-radius:12px;padding:8px;font-size:12px;color:var(--muted)}.fundt b{display:block;font-size:15px;color:var(--text);margin-top:2px}.fundn{font-size:12.5px;color:var(--muted);margin-bottom:10px}.fundr{background:var(--seg);border-radius:12px;padding:10px;font-size:13px;line-height:1.5}.fundr small{display:block;color:var(--muted);font-size:12px}.fundi{display:flex;gap:6px;align-items:center;margin:6px 0}.fundi code{flex:1;font-size:12px;background:var(--card);border-radius:8px;padding:6px;word-break:break-all;user-select:text;-webkit-user-select:text}.fbtn{border:0;border-radius:12px;padding:11px;font-size:14px;background:var(--off);color:var(--offtext)}.fbtn.sm{border-radius:8px;padding:6px 8px;font-size:12px}.fbtn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}.fundb{display:flex;gap:8px;margin-top:12px}.fundb .fbtn{flex:1}.fundstrip{display:flex;justify-content:space-between;align-items:center;width:100%;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;font-size:14px;color:var(--text);text-align:left}
+.blb{display:none;border-radius:14px;padding:10px 12px;margin-bottom:12px;font-size:13px;line-height:1.35;border:1px solid var(--line);background:var(--card)}.blb.show{display:block}.blb b{display:block;font-size:15px;margin-bottom:2px}.track.blt{height:30px;border-radius:8px}.blt svg{position:absolute;left:0;top:0;width:100%;height:100%}:root{--blt:#22a861;--volt:#7b61ff}.track.volt{height:64px;border-radius:8px}.volt svg{position:absolute;left:0;top:0;width:100%;height:100%}.vlab.dn{transform:translateY(12%)}.vlab{position:absolute;right:3px;transform:translateY(-105%);font-size:9.5px;font-style:normal;line-height:1;opacity:.9}.bar span b{font-weight:600;white-space:nowrap;font-size:12px}.vdot{position:absolute;width:8px;height:8px;border-radius:50%;transform:translate(-50%,-50%);border:1.5px solid var(--card)}
+html.sa body{padding-bottom:env(safe-area-inset-bottom,0px);padding-top:max(30px,calc(env(safe-area-inset-top,0px) + 6px))}.tabs{max-width:460px;margin:0 auto 10px;display:flex;gap:4px;background:var(--seg);border-radius:999px;padding:4px}.tabs button{flex:1;border:0;background:transparent;color:var(--text);padding:8px 0;border-radius:999px;font-size:14.5px}.tabs button.on{background:var(--card);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.kgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 14px}.kt{border:1px solid var(--line);border-radius:14px;padding:10px 11px;display:flex;flex-direction:column;gap:2px;min-width:0}.kt b{font-size:21px;line-height:1.15}.kt span{font-size:12.5px;color:var(--muted)}.kt small{font-size:11.5px;color:var(--muted);opacity:.85}.kt.bad b{color:#d14343}.kt.blt b{color:var(--blt)}
+.hh{margin:6px 0 8px;font-size:13px;font-weight:600;color:var(--muted)}.hh small{font-weight:400;opacity:.8;margin-left:4px}
+.dbars{display:flex;gap:3px;align-items:flex-end;height:118px;border-bottom:1px solid var(--line);margin-bottom:6px}.dcol{flex:1;min-width:0;border:0;background:transparent;padding:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;position:relative;color:var(--muted)}.dpair{flex:1;width:100%;display:flex;gap:1px;align-items:flex-end;justify-content:center}.dpair i{display:block;width:44%;max-width:9px;border-radius:3px 3px 0 0;min-height:1px}.dp{background:var(--off);opacity:.45}.df{background:var(--sb)}.dcol span{font-size:9.5px;line-height:14px}.dcol.today span{color:var(--cur);font-weight:700}.dcol em{position:absolute;top:0;font-style:normal;font-size:10px;font-weight:700;color:#d14343}
+.heat{display:grid;grid-template-columns:20px repeat(24,1fr);gap:1.5px;margin-top:4px}.hx{font-size:9px;color:var(--muted);height:12px;overflow:visible;white-space:nowrap}.hy{border:0;background:transparent;padding:0;font-size:9.5px;color:var(--muted);text-align:left;line-height:11px}.hy.av{font-weight:700}.hc{display:block;height:11px;border-radius:2px;background:color-mix(in srgb,var(--sb) calc(var(--a)*100%),var(--seg))}.hc.na{background:transparent;border:1px dashed var(--line)}
+.hnote{font-size:11.5px;color:var(--muted);margin:8px 0 12px;line-height:1.35}
+.blist>div{display:grid;grid-template-columns:40px 1fr auto;gap:8px;align-items:center;font-size:12px;margin-bottom:5px;color:var(--muted)}.bbar{height:8px;background:var(--seg);border-radius:4px;overflow:hidden}.bbar i{display:block;height:100%;background:var(--blt);border-radius:4px}
+</style>
+</head>
+<body>
+  <div id="tabs" class="tabs" style="display:none"><button data-t="g" class="on">📅 Графік</button><button data-t="h">📊 Історія</button></div>
+  <div id="mainc" class="card">
+    <div id="subs" class="subs"></div>
+    <div id="weeks" class="weeks" style="display:none">
+      <button id="wprev" class="wbtn" aria-label="Попередній тиждень">◀</button>
+      <span id="wlabel" class="wlabel"></span>
+      <button id="wnext" class="wbtn" aria-label="Наступний тиждень">▶</button>
+    </div>
+    <div id="days" class="days"></div>
+    <div id="banner" class="banner"><span style="font-size:20px">🚨</span><div id="banner-text"></div></div>
+    <div id="nowb" class="nowb"></div>
+    <div id="remind" class="remind"></div>
+    <div id="blb" class="blb"></div>
+<div id="grid" class="grid"></div>
+    <div id="fact" class="fact" style="display:none"></div>
+    <div id="legend" class="legend"></div>
+    <div class="meta"><span id="m1"></span><span id="m2"></span></div>
+  </div>
+
+<div id="histc" class="card" style="display:none"></div>
+<div id="fund" class="fund"></div>
+
+<script>
+const API = "https://hikzqzdulvekuplolymw.supabase.co/functions/v1/outage-app";
+const DAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+const KEY = (new URLSearchParams(location.search).get("k") || "").trim();
+let DATA = null, subIdx = 0, dayIdx = 0, WEEK = 0, busy = false, lastLoad = 0;
+const $ = (id) => document.getElementById(id);
+const pad = (n) => String(n).padStart(2, "0");
+const hhmm = (m) => pad(Math.floor(m / 60) % 24) + ":" + pad(m % 60);
+const dur = (m) => { const h = Math.floor(m / 60), x = m % 60; return (h ? h + " год" : "") + (h && x ? " " : "") + (x || !h ? x + " хв" : ""); };
+const sum = (a) => a.reduce((s, [x, y]) => s + (y - x), 0);
+const overlap = (a, x, y) => a.some(([s, e]) => Math.max(s, x) < Math.min(e, y));
+const dm = (iso) => iso.slice(8, 10) + "." + iso.slice(5, 7);
+const durD = (m) => m < 1 ? "менше хвилини" : m < 1440 ? dur(m) : Math.floor(m / 1440) + " д " + Math.floor(m % 1440 / 60) + " год" + (m % 60 ? " " + (m % 60) + " хв" : "");
+const addDays = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const kyivDate = (t) => { const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(t)); const g = (k) => p.find(x => x.type === k).value; return g("year") + "-" + g("month") + "-" + g("day"); };
+const kyivMinutes = (t) => {
+  const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Kyiv", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date(t || Date.now()));
+  return parseInt(p.find(x => x.type === "hour").value, 10) % 24 * 60 + parseInt(p.find(x => x.type === "minute").value, 10);
+};
+
+function msg(icon, text) {
+  const box = document.createElement("div");
+  box.className = "empty-box";
+  const i = document.createElement("div"); i.style.fontSize = "30px"; i.textContent = icon;
+  const t = document.createElement("div"); t.textContent = text;
+  box.append(i, t);
+  $("grid").replaceChildren(box);
+  $("subs").innerHTML = ""; $("days").innerHTML = ""; $("weeks").style.display = "none"; $("fact").style.display = "none"; $("legend").innerHTML = "";
+  $("m1").textContent = ""; $("m2").textContent = ""; $("banner").className = "banner";
+}
+
+function boltOn() { return '<svg width="12" height="15" viewBox="0 0 16 20" fill="var(--bolt)"><path d="M9.5 1L2 11h6l-1.5 8L14 9H8l1.5-8z"/></svg>'; }
+function boltOff() { return '<svg width="13" height="15" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2L3 11h5.5L7 18l7.5-9H9l1-7z"/><line x1="2" y1="3" x2="16" y2="17"/></svg>'; }
+
+function render() {
+  if (!DATA) return;
+  const sub = DATA.subs[subIdx];
+  const day = sub.days[dayIdx];
+  const isToday = day.date === DATA.today;
+  const nowMin = kyivMinutes();
+
+  // підписки
+  $("subs").innerHTML = "";
+  if (DATA.subs.length > 1) {
+    DATA.subs.forEach((s, i) => {
+      const b = document.createElement("button");
+      b.className = "sub" + (i === subIdx ? " active" : "");
+      b.textContent = s.title.replace(/^[^\p{L}\p{N}]+/u, "");
+      b.onclick = () => { subIdx = i; render(); };
+      $("subs").appendChild(b);
+    });
+  }
+  // тиждень
+  $("weeks").style.display = "flex";
+  $("wlabel").textContent = "Тиждень " + dm(sub.days[0].date) + "–" + dm(sub.days[6].date);
+  const hasW = typeof DATA.week === "number";
+  $("wprev").disabled = busy || !hasW || DATA.week <= DATA.week_min;
+  $("wnext").disabled = busy || !hasW || DATA.week >= DATA.week_max;
+  // дні
+  $("days").innerHTML = "";
+  sub.days.forEach((d, i) => {
+    const b = document.createElement("button");
+    b.className = "day" + (i === dayIdx ? " active" : (d.nodata || (!d.known && !d.emergency && !d.emerg.length) ? " empty" : ""));
+    b.textContent = DAYS[i];
+    b.onclick = () => { dayIdx = i; render(); };
+    $("days").appendChild(b);
+  });
+  // банер екстрених
+  const em = day.emerg || [];
+  const showEm = day.emergency || em.length > 0;
+  $("banner").className = "banner" + (showEm ? " show" : "");
+  if (showEm) {
+    const ranges = em.map(([s, e], i) => hhmm(s) + "–" + (day.emergency && isToday && i === em.length - 1 ? "зараз" : hhmm(e % 1440 === 0 && e > 0 ? 1440 : e))).join(", ");
+    $("banner-text").innerHTML = day.emergency
+      ? "<b>Діють екстрені відключення</b>" + (ranges ? ": " + ranges : "") + ". Графік може не діяти."
+      : "<b>Цього дня були екстрені відключення:</b> " + ranges + ".";
+  }
+  // стан зараз (лише будинкова версія, лише для сьогодні)
+const nb = $("nowb");
+nb.className = "nowb";
+nb.replaceChildren();
+if (DATA.house && isToday) {
+const fm = kyivMinutes(DATA.now);
+const sbOff = (day.sb || []).some(([s, e]) => s <= fm && e >= fm - 1);
+const planKnown = day.known && !day.emergency;
+const planOff = planKnown && overlap(day.plan, fm, fm + 1);
+const on = !sbOff;
+let sub2;
+if (day.emergency) sub2 = "Svitlobot (Ввід 1): " + (sbOff ? "вимкнено" : "є") + " · діють екстрені відключення";
+else if (!planKnown) sub2 = "за Svitlobot (Ввід 1)";
+else if (!planOff && !sbOff) sub2 = "за графіком і за Svitlobot (Ввід 1)";
+else if (!planOff && sbOff) sub2 = "Svitlobot (Ввід 1): вимкнено · за графіком мало б бути";
+else if (planOff && sbOff) sub2 = "за графіком і за Svitlobot (Ввід 1)";
+else sub2 = "Svitlobot (Ввід 1): є · за графіком мало б не бути";
+const hm2 = (m) => pad(Math.floor(m / 60) % 24) + ":" + pad(m % 60);
+const atp = (m) => hm2(m) + (m >= 1440 ? " (" + dm(addDays(DATA.today, Math.floor(m / 1440))) + ")" : "");
+const tail = (t, x) => t + (t.includes("(") ? ", " : " (") + x + (t.includes("(") ? "" : ")");
+const when = (m) => m < 1440 ? "о " + hm2(m) : m === 1440 ? "о 00:00 (" + dm(addDays(DATA.today, 1)) + ")" : "завтра о " + hm2(m);
+let since = "";
+const sl = DATA.sb_last;
+if (sl && sl.at && (sl.kind === "off") === sbOff) {
+  const evd = kyivDate(sl.at);
+  since = " вже " + durD(Math.max(0, Math.floor((DATA.now - sl.at) / 60000))) + " (з " + hm2(kyivMinutes(sl.at)) + (evd === DATA.today ? "" : ", " + dm(evd)) + ")";
+}
+const b = document.createElement("b"); b.textContent = (on ? "💡 Світло є" : "🌑 Світла немає") + since;
+const d2 = document.createElement("div"); d2.textContent = sub2;
+nb.append(b, d2);
+// наступна зміна за графіком (з урахуванням завтра: з цього тижня або DATA.tmr від сервера)
+let nxt = "";
+if (planKnown) {
+  const tmr = sub.days[dayIdx + 1] || (DATA.tmr && DATA.tmr.date === addDays(day.date, 1) ? DATA.tmr : null);
+  const tk = !!(tmr && tmr.known && !tmr.emergency);
+  const mg = [];
+  day.plan.concat(tk ? tmr.plan.map(([x, y]) => [x + 1440, y + 1440]) : []).slice().sort((x, y) => x[0] - y[0])
+    .forEach(([x, y]) => { const l = mg[mg.length - 1]; if (l && x <= l[1]) l[1] = Math.max(l[1], y); else mg.push([x, y]); });
+  const cur = mg.find(([x, y]) => x <= fm && y > fm);
+  if (cur && on) nxt = tail("За графіком відключення мало тривати до " + atp(cur[1]), "ще " + durD(cur[1] - fm)) + ", але світло є";
+  else if (cur) nxt = cur[1] >= 1440 && !tk ? "За графіком без світла до кінця доби" : tail("За графіком світло з'явиться " + when(cur[1]), "через " + durD(cur[1] - fm));
+  else if (!sbOff) { const n = mg.find(([x]) => x > fm); if (n) nxt = tail("Наступне відключення за графіком " + when(n[0]), "через " + durD(n[0] - fm)); else if (!tk) nxt = "Сьогодні відключень за графіком більше немає"; }
+}
+if (nxt) { const d3 = document.createElement("div"); d3.className = "nowx"; d3.textContent = "⏭ " + nxt; nb.append(d3); }
+if (DATA.sb_ok && DATA.now - DATA.sb_ok > 15 * 60000) { const d4 = document.createElement("div"); d4.className = "nowx"; d4.textContent = "⚠️ Svitlobot не перевірявся " + dur(Math.round((DATA.now - DATA.sb_ok) / 60000)) + ", стан може бути неточним"; nb.append(d4); }
+nb.className = "nowb show " + (on ? "on" : "offc");
+}
+// Bluetti (лише версія FamilyBot для Антона й Ксенії, підписка дому, сьогодні)
+const bb = $("blb");
+bb.className = "blb";
+bb.replaceChildren();
+const BL = DATA.bl;
+if (BL && sub.fact && isToday) {
+  const age = Math.max(0, Math.round((DATA.now - (BL.at || 0)) / 60000));
+  let t1;
+  if (!BL.fresh) t1 = "🔋 Bluetti: дані недоступні (" + dur(age) + " тому)" + (BL.last_soc != null ? " · останній заряд " + BL.last_soc + "%" : "");
+  else if (!BL.online) t1 = "🔋 Bluetti вимкнено" + (BL.last_soc != null ? " · останній заряд " + BL.last_soc + "%" : "");
+  else if (BL.src === "bluetti") t1 = "🔋 Bluetti " + BL.soc + "% · живить квартиру · " + (BL.acw || 0) + " Вт";
+  else if ((BL.grid || 0) > 5) t1 = "🔋 Bluetti " + BL.soc + "% · заряджається (" + BL.grid + " Вт)";
+  else t1 = "🔋 Bluetti " + BL.soc + "% · увімкнено, не заряджається";
+  const b1 = document.createElement("b"); b1.textContent = t1; bb.append(b1);
+  if (BL.eta) BL.eta.replace(/^\s*·\s*/, "").split("\n").filter(Boolean).forEach((t) => { const x = document.createElement("div"); x.className = "nowx"; x.textContent = t.charAt(0).toUpperCase() + t.slice(1); bb.append(x); });
+  if (BL.fresh) { const x = document.createElement("div"); x.className = "nowx"; x.textContent = "оновлено " + (age < 1 ? "щойно" : dur(age) + " тому"); x.style.opacity = ".6"; bb.append(x); }
+  bb.className = "blb show";
+}
+const bpts = BL && sub.fact && BL.days ? (BL.days[day.date] || []) : [];
+const vpts = BL && sub.fact && BL.volt ? (BL.volt[day.date] || []) : [];
+// сітка
+  const grid = $("grid");
+  if (!day.known) {
+    grid.innerHTML = "";
+    const box = document.createElement("div");
+    box.className = "empty-box";
+    box.innerHTML = "<div style='font-size:30px'></div><div></div>";
+    const when = DAYS[dayIdx] + ", " + dm(day.date);
+    box.children[0].textContent = day.emergency ? "🚨" : day.nodata ? "🗂" : day.date < DATA.today ? "—" : "⏳";
+    box.children[1].textContent = day.emergency ? "На " + when + " погодинного графіка немає"
+      : day.nodata ? "Даних за " + when + " немає: історія ведеться від 01.11.2026"
+      : day.date < DATA.today ? "Графіка на " + when + " немає" : "Графік на " + when + " ще не опубліковано";
+    grid.appendChild(box);
+  } else {
+    let html = "";
+    for (let h = 0; h < 24; h++) {
+      const a = day.plan, p = day.pos || [];
+      const o1 = overlap(a, h * 60, h * 60 + 30), o2 = overlap(a, h * 60 + 30, h * 60 + 60);
+      const p1 = !o1 && overlap(p, h * 60, h * 60 + 30), p2 = !o2 && overlap(p, h * 60 + 30, h * 60 + 60);
+      const cls = ["cell"];
+      if (o1 && o2) cls.push("alloff"); else if (o1 || o2) cls.push("mixed");
+      if (isToday && Math.floor(nowMin / 60) === h) cls.push("current");
+      const marks = em.filter(([s, e]) => Math.max(s, h * 60) < Math.min(e, h * 60 + 60))
+        .map(([s, e]) => '<div class="em" style="left:' + ((Math.max(s, h * 60) - h * 60) / 60 * 100) + '%;width:' + ((Math.min(e, h * 60 + 60) - Math.max(s, h * 60)) / 60 * 100) + '%"></div>').join("");
+      const icon = o1 && o2 ? boltOff() : (!o1 && !o2 ? boltOn() : "");
+      html += '<div class="' + cls.join(" ") + '">'
+        + '<div class="half l ' + (o1 ? "off" : p1 ? "pos" : "") + '"></div><div class="half r ' + (o2 ? "off" : p2 ? "pos" : "") + '"></div>'
+        + marks + (o1 !== o2
+          ? '<span class="split l' + (o1 ? ' w' : '') + '">' + pad(h) + ':00</span><span class="split r' + (o2 ? ' w' : '') + '">' + pad(h) + ':00</span>'
+          : '<span class="t">' + icon + pad(h) + ':00</span>') + '</div>';
+    }
+    grid.innerHTML = html;
+  }
+  // факт
+  const fact = $("fact");
+  if (sub.fact && day.date <= DATA.today && (day.known || day.sock.length || day.sb.length)) {
+    const bar = (label, arr, color) => '<div class="bar"><span>' + label + '</span><div class="track">'
+      + arr.map(([s, e]) => '<div class="seg" style="left:' + (s / 14.4) + '%;width:' + ((e - s) / 14.4) + '%;background:' + color + '"></div>').join("")
+      + (isToday ? '<div class="nowline" style="left:' + (nowMin / 14.4) + '%"></div>' : "") + '</div></div>';
+    fact.innerHTML = "<h3>План і факт за день</h3>"
+      + bar("План", day.known ? day.plan : [], "var(--off)")
+      + (DATA.house ? "" : bar("Розетки", day.sock, "var(--sock)"))
+      + bar("Svitlobot. Ввід 1", day.sb, "var(--sb)")
+      + (bpts.length ? bltBar(bpts, isToday ? nowMin : null, isToday && BL && BL.fresh && BL.online && BL.soc != null ? Math.round(BL.soc) : isToday && BL && BL.last_soc != null ? Math.round(BL.last_soc) : null) : "")
+      + (vpts.length ? voltBar(vpts, isToday ? nowMin : null, bpts) : "")
+      + (!DATA.house && bpts.some((x) => x[2]) ? '<div class="hnote">Коли квартира на Bluetti, розетки живить станція, тож у смузі «Розетки» відключення міста тоді не видно.</div>' : "")
+      + '<div class="ticks"><span></span><div><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div></div>';
+    fact.style.display = "block";
+  } else fact.style.display = "none";
+  // легенда
+  const lg = ['<span><i style="background:var(--card);border:1.5px solid var(--line)"></i>є світло</span>', '<span><i style="background:var(--off)"></i>немає світла</span>'];
+  if ((day.pos || []).length) lg.push('<span><i style="background:var(--possible)"></i>можливо</span>');
+  if (showEm) lg.push('<span><i style="background:var(--emerg)"></i>екстрені</span>');
+  if (sub.fact && day.date <= DATA.today && !day.nodata) { if (!DATA.house) lg.push('<span><i style="background:var(--sock)"></i>розетки (лінія вдома)</span>'); lg.push('<span><i style="background:var(--sb)"></i>Svitlobot. Ввід 1</span>'); }
+  if (bpts.length && $("fact").style.display !== "none") lg.push('<span><i style="background:var(--blt)"></i>Bluetti: лінія — заряд, заливка — живив квартиру</span>');
+  if (vpts.length && $("fact").style.display !== "none") lg.push('<span><i style="background:var(--volt)"></i>напруга в мережі (максимум за 10 хв)</span>', '<span><i style="background:#e0b000"></i>246–250 В: близько до відключення розеток</span>', '<span><i style="background:#e08a00"></i>250–255 В: розетки бойлерів вимикаються (їхній захист)</span>', '<span><i style="background:#d14343"></i>понад 255 В: ЗУБР вимикає квартиру</span>', bpts.some((x) => x[2]) ? '<span><i style="background:var(--muted);opacity:.4"></i>сіре: квартира на Bluetti, це напруга станції</span>' : "");
+  $("legend").innerHTML = lg.join("");
+  // підсумок
+  $("m1").textContent = "Черга " + sub.grp + " · " + DAYS[dayIdx] + ", " + dm(day.date);
+  $("m2").textContent = day.known ? "план " + dur(sum(day.plan)) + factText(day) : (day.emergency ? "🚨 поза графіком" : day.nodata ? "немає даних" : day.date < DATA.today ? "графіка не було" : "очікується графік");
+}
+
+function bltBar(pts, nowM, liveSoc) {
+  let shade = "", lines = [], cur = [], prev = null;
+  pts.forEach(([m, soc, ac]) => {
+    if (ac) shade += '<rect x="' + m + '" y="0" width="10" height="100" fill="var(--blt)" opacity=".22"/>';
+    if (prev !== null && m - prev > 20) { if (cur.length) lines.push(cur); cur = []; }
+    cur.push((m + 5) + "," + (100 - Math.max(0, Math.min(100, soc)) * 0.92 - 4));
+    prev = m;
+  });
+  if (cur.length) lines.push(cur);
+  const pl = lines.map((c) => c.length === 1 ? '<circle cx="' + c[0].split(",")[0] + '" cy="' + c[0].split(",")[1] + '" r="6" fill="var(--blt)"/>'
+    : '<polyline points="' + c.join(" ") + '" fill="none" stroke="var(--blt)" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>').join("");
+  const last = pts[pts.length - 1];
+  return '<div class="bar"><span>Bluetti ' + (liveSoc != null ? liveSoc : last[1]) + '%</span><div class="track blt"><svg viewBox="0 0 1440 100" preserveAspectRatio="none">' + shade + pl + '</svg>'
+    + (nowM !== null ? '<div class="nowline" style="left:' + (nowM / 14.4) + '%"></div>' : "") + '</div></div>';
+}
+
+// напруга розетки «Бойлер основний»: максимум за 10 хв, шкала 218–262 В; зони: норма до 246, близько 246–250, розетки вимикаються 250–255, ЗУБР від 255; сіре — квартира на Bluetti
+function voltBar(pts, nowM, bl) {
+  const y = (v) => +(100 - (Math.max(218, Math.min(262, v)) - 218) / 44 * 100).toFixed(1);
+  let lines = [], cur = [], prev = null, dots = "", mx = 0, shade = "";
+  const onBl = new Set();
+  (bl || []).forEach(([m, , ac]) => { if (ac) { onBl.add(m); shade += '<rect x="' + m + '" y="0" width="10" height="100" fill="var(--muted)" opacity=".18"/>'; } });
+  pts.forEach(([m, v]) => {
+    if (prev !== null && m - prev > 60) { if (cur.length) lines.push(cur); cur = []; }
+    cur.push((m + 5) + "," + y(v / 10)); prev = m;
+    if (onBl.has(m)) return;
+    mx = Math.max(mx, v);
+    if (v >= 2460) dots += '<i class="vdot" style="left:' + ((m + 5) / 14.4).toFixed(2) + '%;top:' + y(v / 10) + '%;background:' + (v >= 2550 ? "#d14343" : v >= 2500 ? "#e08a00" : "#e0b000") + '"></i>';
+  });
+  if (cur.length) lines.push(cur);
+  const zone = (a, b, c) => '<rect x="0" width="1440" y="' + y(b) + '" height="' + (y(a) - y(b)) + '" fill="' + c + '" opacity=".16"/>';
+  const guide = (v, c) => '<line x1="0" x2="1440" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + c + '" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>';
+  const lab = (v, t, c, dn) => '<i class="vlab' + (dn ? ' dn' : '') + '" style="top:' + y(v) + '%;color:' + c + '">' + t + '</i>';
+  const pl = lines.map((c) => c.length === 1 ? '<circle cx="' + c[0].split(",")[0] + '" cy="' + c[0].split(",")[1] + '" r="6" fill="var(--volt)"/>'
+    : '<polyline points="' + c.join(" ") + '" fill="none" stroke="var(--volt)" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>').join("");
+  const st = mx >= 2550 ? ' style="color:#d14343"' : mx >= 2500 ? ' style="color:#e08a00"' : mx >= 2460 ? ' style="color:#c99700"' : "";
+  return '<div class="bar"><span>Напруга<br><b' + st + '>' + (mx ? 'макс. ' + (mx / 10).toFixed(1).replace(".", ",") + ' В' : 'на Bluetti') + '</b></span><div class="track volt"><svg viewBox="0 0 1440 100" preserveAspectRatio="none">'
+    + shade + zone(255, 262, "#d14343") + zone(250, 255, "#e08a00") + zone(246, 250, "#e0b000") + guide(230, "var(--muted)") + guide(250, "#e08a00") + guide(255, "#d14343") + pl + '</svg>' + dots
+    + lab(255, "255", "#d14343") + lab(250, "250", "#e08a00", 1) + lab(230, "230", "var(--muted)")
+    + (nowM !== null ? '<div class="nowline" style="left:' + (nowM / 14.4) + '%"></div>' : "") + '</div></div>';
+}
+
+// факт за Svitlobot (як у будинковій версії й історії); розетки на Bluetti занижують, тому лише в дужках
+function factText(day) {
+  const sb = day.sb || [], so = day.sock || [];
+  if (sb.length) return " · факт " + dur(sum(sb)) + (!DATA.house && so.length && sum(so) !== sum(sb) ? " (розетки " + dur(sum(so)) + ")" : "");
+  return so.length ? " · факт " + dur(sum(so)) + " (розетки)" : "";
+}
+
+function pickDay(d, keepDay) {
+  const t = d.subs[0].days.findIndex((x) => x.date === d.today);
+  if (t >= 0) return t;
+  return keepDay ? dayIdx : 0;
+}
+
+async function load(week, quiet) {
+  const viaTg = !!(tg && tg.initData);
+  const pub = !viaTg && !KEY && /[?&]house\b/.test(location.search);
+  if (!pub && !viaTg && !KEY) { msg("📲", "Відкрийте графік кнопкою «📅 Графік» у боті Telegram."); return; }
+  const first = DATA === null;
+  if (quiet && (first || busy)) return;
+  lastLoad = Date.now();
+  busy = true; if (!first && !quiet) render();
+  try {
+    const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pub ? { public: "house", week } : viaTg ? { init_data: tg.initData, week } : { key: KEY, week }) });
+    if (r.status === 401) { msg("🔒", viaTg ? "Не вдалося підтвердити вхід. Закрийте і відкрийте графік із бота ще раз." : "Це особисте посилання більше не діє. Потрібне нове посилання (воно приходить у Telegram від FamilyBot)."); return; }
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(r.status);
+    if (!d.subs.length) { msg("ℹ️", "Для вас ще немає підписок на графік."); return; }
+    const key = DATA && DATA.subs[subIdx] ? DATA.subs[subIdx].key : null;
+    const prevDay = DATA && DATA.subs[subIdx] ? DATA.subs[subIdx].days[dayIdx] : null;
+    const wasToday = !!prevDay && prevDay.date === DATA.today;
+    DATA = d;
+    WEEK = typeof d.week === "number" ? d.week : 0;
+    subIdx = Math.max(0, d.subs.findIndex((x) => x.key === key));
+    dayIdx = quiet && !wasToday ? Math.min(dayIdx, d.subs[subIdx].days.length - 1) : pickDay(d, !first);
+    if (PEND) { const s0 = d.subs.findIndex((x) => x.key === "home"); if (s0 >= 0) subIdx = s0; const di = d.subs[subIdx].days.findIndex((x) => x.date === PEND); if (di >= 0) dayIdx = di; PEND = null; }
+    busy = false;
+    render();
+  } catch (e) {
+    busy = false;
+    if (first) msg("⚠️", "Не вдалося завантажити графік. Спробуйте відкрити ще раз.");
+    else if (quiet) render();
+    else { render(); $("wlabel").textContent = "Не вдалося завантажити"; }
+  } finally { busy = false; }
+}
+$("wprev").onclick = () => { if (!busy) load(WEEK - 1); };
+$("wnext").onclick = () => { if (!busy) load(WEEK + 1); };
+// автооновлення: раз на 2 хв, поки сторінка на екрані, і одразу при поверненні (якщо минуло понад 30 с)
+// нова версія сторінки: перевірка не частіше раз на 10 хв, при зміні VER сторінка перезавантажується сама
+const VER = "2026-12-13.3";
+let verAt = Date.now();
+async function checkVer() {
+  if (Date.now() - verAt < 600000) return;
+  verAt = Date.now();
+  try {
+    const r = await fetch(location.pathname + "?nv=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const m = (await r.text()).match(/const VER = "([^"]+)"/);
+    if (m && m[1] !== VER) {
+      let done = false;
+      try { done = sessionStorage.getItem("rl_" + m[1]) === "1"; sessionStorage.setItem("rl_" + m[1], "1"); } catch (e) {}
+      if (!done) location.reload();
+    }
+  } catch (e) {}
+}
+function refresh() { if (document.visibilityState === "visible" && DATA && !busy) { load(WEEK, true); checkVer(); if (TAB === "h" && HIST) loadHist(HIST.month, true); } }
+setInterval(refresh, 120000);
+const onBack = () => { if (document.visibilityState !== "visible") return; if (Date.now() - lastLoad > 30000) refresh(); else checkVer(); };
+document.addEventListener("visibilitychange", onBack);
+window.addEventListener("focus", onBack);
+if (tg && tg.onEvent) { try { tg.onEvent("activated", onBack); } catch (e) {} }
+// ===== вкладка «Історія» (SQL 57, лише Антон і Ксенія) =====
+let TAB = "g", HIST = null, hbusy = false, histAt = 0, PEND = null;
+const MON = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
+function showTabs() {
+  const on = !!(DATA && DATA.hist);
+  if (!on) TAB = "g";
+  $("tabs").style.display = on ? "flex" : "none";
+  $("tabs").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.t === TAB));
+  $("mainc").style.display = TAB === "g" ? "" : "none";
+  $("histc").style.display = TAB === "h" ? "" : "none";
+}
+$("tabs").querySelectorAll("button").forEach((b) => b.onclick = () => {
+  TAB = b.dataset.t; showTabs();
+  if (TAB === "h" && (!HIST || Date.now() - histAt > 120000)) loadHist(HIST ? HIST.month : "");
+  window.scrollTo(0, 0);
+});
+async function loadHist(month, quiet) {
+  if (hbusy) return;
+  hbusy = true;
+  if (!quiet && !HIST) $("histc").innerHTML = '<div class="empty-box"><div style="font-size:30px">⏳</div><div>Завантажую історію…</div></div>';
+  try {
+    const viaTg = !!(tg && tg.initData);
+    const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(viaTg ? { history: month || "", init_data: tg.initData } : { history: month || "", key: KEY }) });
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(r.status);
+    HIST = d; histAt = Date.now();
+  } catch (e) {
+    if (!HIST) $("histc").innerHTML = '<div class="empty-box"><div style="font-size:30px">⚠️</div><div>Не вдалося завантажити історію.</div></div>';
+  } finally { hbusy = false; }
+  if (HIST) renderHist();
+}
+function goDate(date) {
+  const base = new Date(DATA.week_start + "T12:00:00Z").getTime() - DATA.week * 7 * 864e5;
+  const t = new Date(date + "T12:00:00Z"); const mon = t.getTime() - ((t.getUTCDay() + 6) % 7) * 864e5;
+  PEND = date; TAB = "g"; showTabs(); window.scrollTo(0, 0);
+  load(Math.round((mon - base) / (7 * 864e5)));
+}
+function renderHist() {
+  const H = HIST, k = H.kpi, box = $("histc");
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const [yy, mm] = H.month.split("-").map(Number);
+  const dd = (iso) => iso.slice(8, 10) + "." + iso.slice(5, 7);
+  const tile = (v, l, s, cls) => '<div class="kt' + (cls ? " " + cls : "") + '"><b>' + v + '</b><span>' + l + '</span>' + (s ? '<small>' + s + '</small>' : "") + '</div>';
+  let h = '<div class="weeks"><button id="hprev" class="wbtn" aria-label="Попередній місяць">◀</button><span class="wlabel">' + MON[mm - 1] + " " + yy
+    + '</span><button id="hnext" class="wbtn" aria-label="Наступний місяць">▶</button></div>';
+  const diff = k.plan - k.off;
+  h += '<div class="kgrid">'
+    + tile(k.count, "відключень", k.longest ? "найдовше " + dur(k.longest) + (k.longest_at ? " (" + new Intl.DateTimeFormat("uk-UA", { timeZone: "Europe/Kyiv", day: "2-digit", month: "2-digit" }).format(new Date(k.longest_at)) + ")" : "") : "")
+    + tile(dur(k.off), "без світла", "за графіком " + dur(k.plan) + (k.plan ? " · " + (diff >= 0 ? "на " + dur(diff) + " менше" : "на " + dur(-diff) + " більше") : ""), diff < 0 ? "bad" : "")
+    + (k.acc != null ? tile(k.acc + "%", "графік збігся з фактом", "похвилинно, за Svitlobot") : "")
+    + tile(k.chg, "змін графіка YASNO", k.chg_late ? "найпізніша о " + esc(k.chg_late) : "облік з " + dd(H.since.chg))
+    + (k.bl ? tile(dur(k.bl), "на Bluetti", (k.kwh || 0) + " кВт·год віддано", "blt") : "")
+    + tile(k.boil, "автовмикань бойлерів", "", k.boil ? "blt" : "")
+    + (k.sbsock != null ? tile(k.sbsock + "%", "Svitlobot = розетки", "без часу на Bluetti") : "")
+    + '</div>';
+  // по днях
+  const days = H.days;
+  h += '<h3 class="hh">По днях <small>за графіком · фактично</small></h3><div class="dbars">';
+  days.forEach((d) => {
+    const p = d.plan == null ? 0 : d.plan / 14.4, f = d.sb == null ? 0 : d.sb / 14.4;
+    h += '<button class="dcol' + (d.date === H.today ? " today" : "") + '" data-d="' + d.date + '" title="' + dd(d.date) + '"><div class="dpair">'
+      + '<i class="dp" style="height:' + p + '%"></i><i class="df" style="height:' + f + '%"></i></div>'
+      + (d.emerg ? '<em>!</em>' : '') + '<span>' + Number(d.date.slice(8)) + '</span></button>';
+  });
+  h += '</div><div class="legend" style="margin-bottom:14px"><span><i style="background:var(--off);opacity:.45"></i>за графіком</span><span><i style="background:var(--sb)"></i>фактично (Svitlobot)</span><span><i style="background:var(--emerg)"></i>! екстрені</span></div>';
+  // теплова карта
+  h += '<h3 class="hh">Коли не було світла <small>день × година, Svitlobot</small></h3><div class="heat">';
+  h += '<span></span>' + Array.from({ length: 24 }, (_, i) => '<span class="hx">' + (i % 6 === 0 ? String(i).padStart(2, "0") : "") + '</span>').join("");
+  const avg = Array(24).fill(0), cnt = Array(24).fill(0);
+  days.forEach((d) => {
+    if (!d.h || !d.h.length) return;
+    h += '<button class="hy" data-d="' + d.date + '">' + Number(d.date.slice(8)) + '</button>';
+    d.h.forEach((m, i) => {
+      if (m < 0) { h += '<i class="hc na"></i>'; return; }
+      avg[i] += m; cnt[i]++;
+      h += '<i class="hc" style="--a:' + (m / 60).toFixed(2) + '"></i>';
+    });
+  });
+  h += '<span class="hy av">⌀</span>' + avg.map((s, i) => '<i class="hc" style="--a:' + (cnt[i] ? (s / cnt[i] / 60).toFixed(2) : 0) + '"></i>').join("");
+  h += '</div><div class="hnote">Темніше — довше без світла в цю годину; нижній рядок ⌀ — у середньому за місяць.</div>';
+  // Bluetti по днях
+  const bd = days.filter((d) => d.bl);
+  if (bd.length) {
+    const mx = Math.max(...bd.map((d) => d.bl));
+    h += '<h3 class="hh">Bluetti по днях</h3><div class="blist">' + bd.map((d) => '<div><span>' + dd(d.date) + '</span><div class="bbar"><i style="width:' + Math.max(4, d.bl / mx * 100) + '%"></i></div><small>' + dur(d.bl) + " · " + d.kwh + ' кВт·год</small></div>').join("") + '</div>';
+  }
+  h += '<div class="hnote">Дані: Svitlobot з ' + dd(H.since.sb) + ', розетки з ' + dd(H.since.sock) + ', Bluetti з ' + dd(H.since.bl) + ', зміни графіка з ' + dd(H.since.chg) + '. Дотик на день відкриває його графік.</div>';
+  box.innerHTML = h;
+  $("hprev").disabled = hbusy || H.month <= H.mmin;
+  $("hnext").disabled = hbusy || H.month >= H.mmax;
+  const shift = (n) => { const t = new Date(Date.UTC(yy, mm - 1 + n, 1)); loadHist(t.toISOString().slice(0, 7)); };
+  $("hprev").onclick = () => shift(-1);
+  $("hnext").onclick = () => shift(1);
+  box.querySelectorAll("[data-d]").forEach((b) => b.onclick = () => goDate(b.dataset.d));
+}
+{ const r1 = render; render = function () { r1(); showTabs(); }; }
+(function(){
+ var fundOpen=null, KEY="fund_hide_";
+ function hid(f){try{var t=+localStorage.getItem(KEY+(f.v||1));return !!t&&Date.now()-t<172800000;}catch(e){return false;}}
+ function el(tag,cls,txt){var n=document.createElement(tag);if(cls)n.className=cls;if(txt!=null)n.textContent=txt;return n;}
+ function openUrl(u){if(tg&&tg.openTelegramLink&&/^https:\/\/t\.me\//.test(u)){tg.openTelegramLink(u);}else{window.open(u,"_blank","noopener");}}
+ function copy(txt,btn){
+  var done=function(){var o=btn.textContent;btn.textContent="Скопійовано ✓";setTimeout(function(){btn.textContent=o;},1500);};
+  var fb=function(){try{var a=document.createElement("textarea");a.value=txt;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();document.execCommand("copy");document.body.removeChild(a);done();}catch(e){}};
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done,fb);}else{fb();}
+ }
+ function renderFund(){
+  var box=$("fund"); if(!box) return;
+  var f=DATA&&DATA.fundraise;
+  box.replaceChildren();
+  if(!f) return;
+  if(fundOpen===null) fundOpen=!hid(f);
+  if(!fundOpen){
+   var s=el("button","fundstrip"); s.type="button";
+   var l=el("span"); l.append("🚧 ",el("b",null,f.strip||f.title)," · долучитися до збору");
+   s.append(l,el("span",null,"▾"));
+   s.onclick=function(){fundOpen=true;renderFund();};
+   box.appendChild(s); return;
+  }
+  var close=function(){try{localStorage.setItem(KEY+(f.v||1),String(Date.now()));}catch(e){} fundOpen=false;renderFund();};
+  var c=el("div","fundbox");
+  var h=el("div","fundh"); h.appendChild(el("span",null,"🚧 "+f.title));
+  var x=el("button","fx","✕"); x.type="button"; x.setAttribute("aria-label","Закрити"); x.onclick=close; h.appendChild(x); c.appendChild(h);
+  c.appendChild(el("p","fundp",f.lead));
+  if(f.points&&f.points.length){var pts=el("div","funds"); f.points.forEach(function(p,i){pts.appendChild(el("div",null,(i>0&&i===f.points.length-1?"⏳ ":"✅ ")+p));}); c.appendChild(pts);}
+  if(f.cost||f.rec){var t=el("div","fundt"); if(f.cost){var a=el("div",null,"Орієнтовна вартість"); a.appendChild(el("b",null,f.cost)); t.appendChild(a);} if(f.rec){var b=el("div",null,"Рекомендований внесок"); b.appendChild(el("b",null,f.rec)); t.appendChild(b);} c.appendChild(t);}
+  if(f.note) c.appendChild(el("div","fundn",f.note));
+  var r=el("div","fundr"); r.appendChild(el("b",null,"💳 Як долучитися"));
+  r.appendChild(el("div",null,"Переказ на рахунок ОСББ. У призначенні вкажіть номер своєї квартири."));
+  r.appendChild(el("small",null,[f.payee,f.code?"код "+f.code:"",f.bank].filter(Boolean).join(" · ")));
+  if(f.iban){var row=el("div","fundi"); row.appendChild(el("code",null,f.iban)); var cb=el("button","fbtn sm","Копіювати"); cb.type="button"; cb.onclick=function(){copy(f.iban,cb);}; row.appendChild(cb); r.appendChild(row);}
+  if(f.purpose) r.appendChild(el("small",null,"Призначення: "+f.purpose));
+  c.appendChild(r);
+  var bt=el("div","fundb");
+  if(f.url&&/^https:\/\/t\.me\//.test(f.url)){var ob=el("button","fbtn","📄 Повний опис і розрахунок"); ob.type="button"; ob.onclick=function(){openUrl(f.url);}; bt.appendChild(ob);}
+  var cl=el("button","fbtn ghost","Закрити"); cl.type="button"; cl.onclick=close; bt.appendChild(cl);
+  c.appendChild(bt); box.appendChild(c);
+ }
+ var r0=render; render=function(){r0();renderFund();};
+})();
+(function(){
+ var KEYR="remind_hide", URL="https://t.me/Hlushkova9ebot?start=r";
+ function hidden(){try{var t=+localStorage.getItem(KEYR);return !!t&&Date.now()-t<2592000000;}catch(e){return false;}}
+ function renderRemind(){
+  var box=$("remind"); if(!box) return;
+  box.replaceChildren();
+  if(!DATA||!DATA.house||hidden()) return;
+  var c=document.createElement("div"); c.className="remindbox";
+  var t=document.createElement("div"); t.className="rt";
+  t.textContent="🔔 Нагадування в Telegram за 30 хв до вимкнення й увімкнення";
+  var go=document.createElement("a"); go.className="fbtn"; go.href=URL; go.target="_blank"; go.rel="noopener"; go.textContent="Підписатися";
+  go.onclick=function(e){ if(tg&&tg.initData&&tg.openTelegramLink){ e.preventDefault(); tg.openTelegramLink(URL); } };
+  var x=document.createElement("button"); x.type="button"; x.className="fx"; x.textContent="✕"; x.setAttribute("aria-label","Сховати");
+  x.onclick=function(){try{localStorage.setItem(KEYR,String(Date.now()));}catch(e){} renderRemind();};
+  c.append(t,go,x); box.appendChild(c);
+ }
+ var r0=render; render=function(){r0();renderRemind();};
+})();
+load(0);
+</script>
+</body>
+</html>
