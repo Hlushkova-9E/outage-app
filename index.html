@@ -191,7 +191,7 @@ function render() {
       ? "<b>Діють екстрені відключення</b>" + (ranges ? ": " + ranges : "") + ". Графік може не діяти." + (dtek ? "<br>📋 Нижче <b>орієнтовний графік ДТЕК</b>" + (dtek.upd ? " (оновлено " + dtek.upd + ")" : "") + ": світло можуть вимкнути чи дати в інший час." : "")
       : "<b>Цього дня були екстрені відключення:</b> " + ranges + ".";
   }
-  // стан зараз (лише будинкова версія, лише для сьогодні)
+  // стан зараз (будинкова версія, лише для сьогодні)
 const nb = $("nowb");
 nb.className = "nowb";
 nb.replaceChildren();
@@ -237,6 +237,15 @@ if (planKnown) {
 if (nxt) { const d3 = document.createElement("div"); d3.className = "nowx"; d3.textContent = "⏭ " + nxt; nb.append(d3); }
 if (DATA.sb_ok && DATA.now - DATA.sb_ok > 15 * 60000) { const d4 = document.createElement("div"); d4.className = "nowx"; d4.textContent = "⚠️ Svitlobot не перевірявся " + dur(Math.round((DATA.now - DATA.sb_ok) / 60000)) + ", стан може бути неточним"; nb.append(d4); }
 nb.className = "nowb show " + (on ? "on" : "offc");
+}
+// особиста версія: той самий живий блок, що в чаті ОСББ (текст готує сервер, SQL 128)
+if (!DATA.house && sub.fact && isToday && DATA.live) {
+  const ls = DATA.live.split("\n").filter((t) => t && !t.startsWith("🔄"));
+  const first = ls.shift() || "";
+  const b = document.createElement("b"); b.textContent = first.replace(/\s*·\s*@svitlobot_9E\s*$/, ""); nb.append(b);
+  if (first.includes("@svitlobot_9E")) { const x = document.createElement("div"); x.textContent = "Будинок, за Svitlobot (Ввід 1)"; nb.append(x); }
+  ls.forEach((t) => { const x = document.createElement("div"); x.className = "nowx"; x.textContent = t; nb.append(x); });
+  nb.className = "nowb show" + (first.startsWith("💡") ? " on" : first.startsWith("🌑") ? " offc" : "");
 }
 // Bluetti (лише версія FamilyBot для Антона й Ксенії, підписка дому, сьогодні)
 const bb = $("blb");
@@ -411,7 +420,7 @@ $("wprev").onclick = () => { if (!busy) load(WEEK - 1); };
 $("wnext").onclick = () => { if (!busy) load(WEEK + 1); };
 // автооновлення: раз на 2 хв, поки сторінка на екрані, і одразу при поверненні (якщо минуло понад 30 с)
 // нова версія сторінки: перевірка не частіше раз на 10 хв, при зміні VER сторінка перезавантажується сама
-const VER = "2026-12-24.1";
+const VER = "2026-12-24.2";
 let verAt = Date.now();
 async function checkVer() {
   if (Date.now() - verAt < 600000) return;
