@@ -137,6 +137,7 @@ function msg(icon, text) {
   const t = document.createElement("div"); t.textContent = text;
   box.append(i, t);
   $("grid").replaceChildren(box);
+  $("grid").style.opacity = "";
   $("subs").innerHTML = ""; $("days").innerHTML = ""; $("weeks").style.display = "none"; $("fact").style.display = "none"; $("legend").innerHTML = "";
   $("m1").textContent = ""; $("m2").textContent = ""; $("banner").className = "banner";
 }
@@ -147,7 +148,10 @@ function boltOff() { return '<svg width="13" height="15" viewBox="0 0 18 20" fil
 function render() {
   if (!DATA) return;
   const sub = DATA.subs[subIdx];
-  const day = sub.days[dayIdx];
+  const day0 = sub.days[dayIdx];
+  // екстрені без графіка YASNO: показуємо орієнтовний графік ДТЕК (day.known лишається false)
+  const dtek = day0.emergency && day0.dtek ? day0.dtek : null;
+  const day = dtek ? { ...day0, known: false, plan: dtek.rng, pos: dtek.pos || [] } : day0;
   const isToday = day.date === DATA.today;
   const nowMin = kyivMinutes();
 
@@ -184,7 +188,7 @@ function render() {
   if (showEm) {
     const ranges = em.map(([s, e], i) => hhmm(s) + "–" + (day.emergency && isToday && i === em.length - 1 ? "зараз" : hhmm(e % 1440 === 0 && e > 0 ? 1440 : e))).join(", ");
     $("banner-text").innerHTML = day.emergency
-      ? "<b>Діють екстрені відключення</b>" + (ranges ? ": " + ranges : "") + ". Графік може не діяти."
+      ? "<b>Діють екстрені відключення</b>" + (ranges ? ": " + ranges : "") + ". Графік може не діяти." + (dtek ? "<br>📋 Нижче <b>орієнтовний графік ДТЕК</b>" + (dtek.upd ? " (оновлено " + dtek.upd + ")" : "") + ": світло можуть вимкнути чи дати в інший час." : "")
       : "<b>Цього дня були екстрені відключення:</b> " + ranges + ".";
   }
   // стан зараз (лише будинкова версія, лише для сьогодні)
@@ -256,7 +260,8 @@ const bpts = BL && sub.fact && BL.days ? (BL.days[day.date] || []) : [];
 const vpts = BL && sub.fact && BL.volt ? (BL.volt[day.date] || []) : [];
 // сітка
   const grid = $("grid");
-  if (!day.known) {
+  grid.style.opacity = dtek ? ".72" : "";
+  if (!day.known && !dtek) {
     grid.innerHTML = "";
     const box = document.createElement("div");
     box.className = "empty-box";
@@ -289,12 +294,12 @@ const vpts = BL && sub.fact && BL.volt ? (BL.volt[day.date] || []) : [];
   }
   // факт
   const fact = $("fact");
-  if (sub.fact && day.date <= DATA.today && (day.known || day.sock.length || day.sb.length)) {
+  if (sub.fact && day.date <= DATA.today && (day.known || dtek || day.sock.length || day.sb.length)) {
     const bar = (label, arr, color) => '<div class="bar"><span>' + label + '</span><div class="track">'
       + arr.map(([s, e]) => '<div class="seg" style="left:' + (s / 14.4) + '%;width:' + ((e - s) / 14.4) + '%;background:' + color + '"></div>').join("")
       + (isToday ? '<div class="nowline" style="left:' + (nowMin / 14.4) + '%"></div>' : "") + '</div></div>';
     fact.innerHTML = "<h3>План і факт за день</h3>"
-      + bar("План", day.known ? day.plan : [], "var(--off)")
+      + bar(dtek ? "ДТЕК, орієнтовно" : "План", day.known || dtek ? day.plan : [], "var(--off)")
       + (DATA.house ? "" : bar("Розетки", day.sock, "var(--sock)"))
       + bar("Svitlobot. Ввід 1", day.sb, "var(--sb)")
       + (bpts.length ? bltBar(bpts, isToday ? nowMin : null, isToday && BL && BL.fresh && BL.online && BL.soc != null ? Math.round(BL.soc) : isToday && BL && BL.last_soc != null ? Math.round(BL.last_soc) : null) : "")
@@ -313,7 +318,7 @@ const vpts = BL && sub.fact && BL.volt ? (BL.volt[day.date] || []) : [];
   $("legend").innerHTML = lg.join("");
   // підсумок
   $("m1").textContent = "Черга " + sub.grp + " · " + DAYS[dayIdx] + ", " + dm(day.date);
-  $("m2").textContent = day.known ? "план " + dur(sum(day.plan)) + factText(day) : (day.emergency ? "🚨 поза графіком" : day.nodata ? "немає даних" : day.date < DATA.today ? "графіка не було" : "очікується графік");
+  $("m2").textContent = day.known ? "план " + dur(sum(day.plan)) + factText(day) : (dtek ? "орієнтовно ДТЕК " + dur(sum(day.plan)) : day.emergency ? "🚨 поза графіком" : day.nodata ? "немає даних" : day.date < DATA.today ? "графіка не було" : "очікується графік");
 }
 
 function bltBar(pts, nowM, liveSoc) {
@@ -406,7 +411,7 @@ $("wprev").onclick = () => { if (!busy) load(WEEK - 1); };
 $("wnext").onclick = () => { if (!busy) load(WEEK + 1); };
 // автооновлення: раз на 2 хв, поки сторінка на екрані, і одразу при поверненні (якщо минуло понад 30 с)
 // нова версія сторінки: перевірка не частіше раз на 10 хв, при зміні VER сторінка перезавантажується сама
-const VER = "2026-12-13.3";
+const VER = "2026-12-24.1";
 let verAt = Date.now();
 async function checkVer() {
   if (Date.now() - verAt < 600000) return;
